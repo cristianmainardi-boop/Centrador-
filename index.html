@@ -95,7 +95,7 @@ canvas{display:block; touch-action:none; max-width:100%}
   <details>
     <summary>Cómo hacerlo</summary>
     <ol>
-      <li>Coloca el móvil mirando a la boquilla, de frente y sin inclinar. Un soporte o un trípode ayuda a que no se mueva.</li>
+      <li>Coloca el móvil con la cámara frontal mirando a la boquilla, de frente y sin inclinar, y la pantalla hacia ti. Un soporte o un trípode ayuda a que no se mueva. La imagen se ve tal cual la capta la cámara, sin efecto espejo.</li>
       <li>Activa el puntero rojo piloto del láser, o la potencia mínima que tu fabricante indique como segura.</li>
       <li>Pulsa «Activar cámara» y ajusta el círculo al borde del orificio de la boquilla.</li>
       <li>Pulsa «Fijar círculo». La app seguirá el punto rojo y te mostrará el desvío en vivo.</li>
@@ -135,6 +135,7 @@ canvas{display:block; touch-action:none; max-width:100%}
       <div class="row modes">
         <button class="btn" id="lock" type="button">Fijar círculo</button>
         <button class="btn" id="freeze" type="button">Pausar imagen</button>
+        <button class="btn" id="switch" type="button">Cambiar cámara</button>
       </div>
       <p class="hint" id="hint"></p>
     </div>
@@ -168,7 +169,7 @@ canvas{display:block; touch-action:none; max-width:100%}
   var dpr = Math.max(1, window.devicePixelRatio || 1);
 
   var state = { w:0, h:0, circle:null, mark:null, adjust:true, frozen:false, drag:null, off:null, pointer:null, missed:0, running:false };
-  var stream = null, attempts = [], lastUpd = 0, prevOk = false;
+  var stream = null, attempts = [], lastUpd = 0, prevOk = false, facing = 'user';
 
   function fmt(n){ return n.toLocaleString('es', {minimumFractionDigits:2, maximumFractionDigits:2}); }
   function num(sel, fb){ var v = parseFloat(String($(sel).value).replace(',', '.')); return v > 0 ? v : fb; }
@@ -178,6 +179,7 @@ canvas{display:block; touch-action:none; max-width:100%}
   /* ---------- Cámara ---------- */
   function camError(text){
     var m = $('#camMsg'); m.hidden = false; m.textContent = text;
+    $('#start').hidden = false;
     $('#start').disabled = false;
   }
   $('#start').addEventListener('click', function(){
@@ -188,7 +190,7 @@ canvas{display:block; touch-action:none; max-width:100%}
     }
     $('#start').disabled = true;
     navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 720 } },
       audio: false
     }).then(function(s){
       stream = s;
@@ -401,6 +403,14 @@ canvas{display:block; touch-action:none; max-width:100%}
       state.frozen = false;
       $('#freeze').textContent = 'Pausar imagen';
     }
+  });
+  $('#switch').addEventListener('click', function(){
+    if(stream) stream.getTracks().forEach(function(t){ t.stop(); });
+    state.running = false; state.frozen = false; state.mark = null;
+    $('#freeze').textContent = 'Pausar imagen';
+    facing = facing === 'user' ? 'environment' : 'user';
+    $('#start').disabled = false;
+    $('#start').click();
   });
   $('#diam').addEventListener('input', redraw);
   $('#tol').addEventListener('input', redraw);
