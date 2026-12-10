@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Centrado del haz láser en vivo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#E9ECE8; --surface:#F7F8F5; --ink:#1B262D; --muted:#5B6A73; --line:#C5CDD0;
+  --beam:#D9342B; --ok:#1E8E78; --ok-soft:rgba(30,142,120,.16);
+  --accent:#1F3A4B; --on-accent:#FFFFFF;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#16212A; --surface:#1F2D37; --ink:#E8ECEA; --muted:#9FB0B9; --line:#35485A;
+    --beam:#FF5A4D; --ok:#43C6AB; --ok-soft:rgba(67,198,171,.20);
+    --accent:#D5E3EA; --on-accent:#14202A;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#16212A; --surface:#1F2D37; --ink:#E8ECEA; --muted:#9FB0B9; --line:#35485A;
+  --beam:#FF5A4D; --ok:#43C6AB; --ok-soft:rgba(67,198,171,.20);
+  --accent:#D5E3EA; --on-accent:#14202A;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px);-webkit-text-size-adjust:100%}
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif;
+  font-size:17px; line-height:1.4;
+}
+main{max-width:560px; margin:0 auto; padding:20px 16px 40px}
+h1{font-size:32px; line-height:1.05; font-weight:700; margin:0 0 6px; letter-spacing:-.005em}
+h2{font-size:20px; line-height:1.15; font-weight:600; margin:0 0 10px}
+p{margin:0 0 10px}
+.lead{color:var(--muted); font-size:18px; margin-bottom:16px}
+.card{background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:14px}
+.row{display:flex; gap:10px; flex-wrap:wrap}
+.row > *{flex:1 1 140px}
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; text-align:center;
+  min-height:48px; padding:10px 16px; border-radius:8px; border:1.5px solid var(--ink);
+  background:transparent; color:var(--ink); font:inherit; font-weight:600; cursor:pointer;
+}
+.btn.primary{background:var(--accent); color:var(--on-accent); border-color:var(--accent)}
+.btn:disabled{opacity:.4; cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--ok); outline-offset:2px}
+.field{display:flex; flex-direction:column; gap:4px; flex:1 1 140px}
+.field span{font-weight:500}
+.field small{color:var(--muted); font-size:14px; line-height:1.25}
+input[type=number]{
+  font:inherit; font-size:20px; font-weight:600; color:var(--ink); background:var(--bg);
+  border:1.5px solid var(--line); border-radius:8px; padding:9px 12px; min-height:48px; width:100%;
+}
+input[type=range]{width:100%; min-height:40px; accent-color:var(--ok)}
+details{margin-bottom:14px}
+summary{cursor:pointer; font-weight:600; padding:6px 0}
+ol{margin:8px 0 0; padding-left:22px}
+li{margin-bottom:6px}
+.warn{font-size:15px; color:var(--ink); border-left:3px solid var(--beam); padding-left:10px; margin-top:12px}
+#stage[hidden]{display:none}
+.canvasWrap{display:flex; justify-content:center; background:#0d1419; border-radius:8px; overflow:hidden}
+canvas{display:block; touch-action:none; max-width:100%}
+.hint{color:var(--muted); font-size:15px; margin:10px 0 0; min-height:2.6em}
+.modes{margin-top:10px}
+.result{display:grid; grid-template-columns:1fr; gap:14px; align-items:center}
+@media (min-width:460px){ .result{grid-template-columns:200px 1fr} }
+.dial{width:100%; max-width:220px; margin:0 auto; display:block}
+.big{font-size:44px; font-weight:700; line-height:1; letter-spacing:-.01em}
+.big small{font-size:20px; font-weight:500; color:var(--muted); margin-left:4px}
+.chip{display:inline-block; padding:3px 10px; border-radius:99px; font-weight:600; font-size:15px; margin:8px 0 10px; border:1.5px solid var(--line)}
+.chip.ok{background:var(--ok-soft); border-color:var(--ok); color:var(--ok)}
+.chip.off{border-color:var(--beam); color:var(--beam)}
+.stat{margin:0 0 4px}
+.legend{font-size:14px; color:var(--muted); margin:8px 0 0}
+#attempts{list-style:none; padding:0; margin:12px 0 0}
+#attempts li{display:flex; justify-content:space-between; gap:10px; padding:8px 0; border-top:1px solid var(--line); margin:0}
+#attempts li:first-child{border-top:0}
+#attempts .val{font-weight:600}
+.empty{color:var(--muted); font-size:15px; margin:10px 0 0}
+.err{color:var(--beam); font-weight:500}
+</style>
+</head>
+<body>
+<main>
+  <h1>Centrar el haz en tiempo real</h1>
+  <p class="lead">Apunta la cámara a la boquilla y mira en vivo cuánto se desvía el punto rojo del láser respecto al centro.</p>
+
+  <details>
+    <summary>Cómo hacerlo</summary>
+    <ol>
+      <li>Coloca el móvil mirando a la boquilla, de frente y sin inclinar. Un soporte o un trípode ayuda a que no se mueva.</li>
+      <li>Activa el puntero rojo piloto del láser, o la potencia mínima que tu fabricante indique como segura.</li>
+      <li>Pulsa «Activar cámara» y ajusta el círculo al borde del orificio de la boquilla.</li>
+      <li>Pulsa «Fijar círculo». La app seguirá el punto rojo y te mostrará el desvío en vivo.</li>
+      <li>Mueve el haz con los tornillos del espejo o del cabezal hasta que el punto entre en la zona de tolerancia.</li>
+    </ol>
+    <p class="warn">No dispares el haz de corte hacia el móvil: puede dañar el sensor de la cámara y es peligroso para la vista. Usa gafas de protección adecuadas a tu láser.</p>
+  </details>
+
+  <section class="card" aria-labelledby="t-boquilla">
+    <h2 id="t-boquilla">Boquilla y detección</h2>
+    <div class="row">
+      <label class="field">
+        <span>Diámetro de la salida (mm)</span>
+        <input id="diam" type="number" inputmode="decimal" min="0.2" max="10" step="0.05" value="2.00">
+        <small>Sirve como regla para convertir píxeles en milímetros.</small>
+      </label>
+      <label class="field">
+        <span>Tolerancia (mm)</span>
+        <input id="tol" type="number" inputmode="decimal" min="0.01" max="2" step="0.01" value="0.10">
+        <small>Desvío máximo que aceptas.</small>
+      </label>
+    </div>
+    <label class="field" style="margin-top:12px">
+      <span>Sensibilidad al punto rojo</span>
+      <input id="sens" type="range" min="0" max="100" value="55">
+      <small>Súbela si no detecta el punto. Bájala si confunde reflejos con el punto.</small>
+    </label>
+  </section>
+
+  <section class="card" aria-labelledby="t-cam">
+    <h2 id="t-cam">Cámara</h2>
+    <button class="btn primary" id="start" type="button" style="width:100%">Activar cámara</button>
+    <p class="empty err" id="camMsg" hidden></p>
+
+    <div id="stage" hidden>
+      <div class="canvasWrap" id="canvasWrap"><canvas id="cv" aria-label="Imagen en vivo de la boquilla con círculo de referencia y punto láser detectado"></canvas></div>
+      <div class="row modes">
+        <button class="btn" id="lock" type="button">Fijar círculo</button>
+        <button class="btn" id="freeze" type="button">Pausar imagen</button>
+      </div>
+      <p class="hint" id="hint"></p>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="t-res">
+    <h2 id="t-res">Desvío del haz</h2>
+    <div class="result">
+      <div>
+        <div id="dial"></div>
+        <p class="legend">Círculo grande: salida de la boquilla. Zona discontinua: tolerancia.</p>
+      </div>
+      <div id="readout" aria-live="off"></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" id="save" type="button" disabled>Guardar intento</button>
+    </div>
+    <ul id="attempts" aria-live="polite"></ul>
+  </section>
+</main>
+
+<script>
+(function(){
+  var $ = function(s){ return document.querySelector(s); };
+  var canvas = $('#cv'), ctx = canvas.getContext('2d');
+  var video = document.createElement('video');
+  video.setAttribute('playsinline', ''); video.muted = true;
+  var det = document.createElement('canvas');
+  var dctx = det.getContext('2d', { willReadFrequently:true });
+  var snap = document.createElement('canvas');
+  var dpr = Math.max(1, window.devicePixelRatio || 1);
+
+  var state = { w:0, h:0, circle:null, mark:null, adjust:true, frozen:false, drag:null, off:null, pointer:null, missed:0, running:false };
+  var stream = null, attempts = [], lastUpd = 0, prevOk = false;
+
+  function fmt(n){ return n.toLocaleString('es', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+  function num(sel, fb){ var v = parseFloat(String($(sel).value).replace(',', '.')); return v > 0 ? v : fb; }
+  function diameter(){ return num('#diam', 2); }
+  function tolerance(){ return num('#tol', 0.1); }
+
+  /* ---------- Cámara ---------- */
+  function camError(text){
+    var m = $('#camMsg'); m.hidden = false; m.textContent = text;
+    $('#start').disabled = false;
+  }
+  $('#start').addEventListener('click', function(){
+    $('#camMsg').hidden = true;
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      camError('Este navegador no permite usar la cámara aquí. Abre el enlace en Safari o Chrome del móvil.');
+      return;
+    }
+    $('#start').disabled = true;
+    navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false
+    }).then(function(s){
+      stream = s;
+      video.srcObject = s;
+      return video.play();
+    }).then(function(){
+      var go = function(){
+        $('#start').hidden = true;
+        $('#stage').hidden = false;
+        layout(true);
+        setAdjust(true);
+        state.running = true;
+        requestAnimationFrame(loop);
+      };
+      if(video.videoWidth) go(); else video.addEventListener('loadedmetadata', go, { once:true });
+    }).catch(function(err){
+      var denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
+      camError(denied
+        ? 'No hay permiso para usar la cámara. Permítelo en los ajustes del navegador y vuelve a pulsar «Activar cámara». Si estás viendo esta página dentro de otra app, ábrela en el navegador.'
+        : 'No se pudo iniciar la cámara. Comprueba que ninguna otra app la esté usando e inténtalo de nuevo.');
+    });
+  });
+
+  /* ---------- Tamaño del lienzo ---------- */
+  function layout(fresh){
+    if(!video.videoWidth) return;
+    var wrapW = $('#canvasWrap').clientWidth || 320;
+    var ratio = video.videoHeight / video.videoWidth;
+    var maxH = Math.round(window.innerHeight * 0.62);
+    var W = Math.min(wrapW, maxH / ratio), H = W * ratio;
+    var k = state.w ? W / state.w : 1;
+    state.w = W; state.h = H;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    det.width = Math.min(320, Math.round(W)); det.height = Math.round(det.width * ratio);
+    if(fresh || !state.circle){
+      state.circle = { x: W/2, y: H/2, r: Math.min(W, H) * 0.25 };
+    } else {
+      state.circle.x *= k; state.circle.y *= k; state.circle.r *= k;
+      if(state.mark){ state.mark.x *= k; state.mark.y *= k; }
+    }
+  }
+  var rt;
+  window.addEventListener('resize', function(){
+    clearTimeout(rt);
+    rt = setTimeout(function(){ if(state.running){ state.frozen = false; $('#freeze').textContent = 'Pausar imagen'; layout(false); } }, 150);
+  });
+
+  /* ---------- Dibujo ---------- */
+  function ring(x, y, r, color, width, dash){
+    ctx.save(); ctx.setLineDash(dash || []);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2);
+    ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = width + 2.5; ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+    ctx.restore();
+  }
+  function line(x1, y1, x2, y2, color, width){
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+    ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.lineWidth = width + 2.5; ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+  }
+  function drawBase(){
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if(state.frozen && snap.width) ctx.drawImage(snap, 0, 0, state.w, state.h);
+    else ctx.drawImage(video, 0, 0, state.w, state.h);
+  }
+  function drawOverlay(){
+    var c = state.circle;
+    ring(c.x, c.y, c.r, '#5EE0C8', 2);
+    var tolR = Math.min(c.r, tolerance() / (diameter()/2) * c.r);
+    ring(c.x, c.y, tolR, '#FFFFFF', 1.5, [5, 4]);
+    line(c.x - 10, c.y, c.x + 10, c.y, '#5EE0C8', 1.5);
+    line(c.x, c.y - 10, c.x, c.y + 10, '#5EE0C8', 1.5);
+    if(state.adjust){
+      ctx.beginPath(); ctx.arc(c.x + c.r, c.y, 10, 0, Math.PI*2);
+      ctx.fillStyle = '#5EE0C8'; ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 2; ctx.stroke();
+    }
+    if(state.mark){
+      var m = state.mark;
+      ring(m.x, m.y, 10, '#FFD23F', 2);
+      line(m.x - 18, m.y, m.x - 5, m.y, '#FFD23F', 2);
+      line(m.x + 5, m.y, m.x + 18, m.y, '#FFD23F', 2);
+      line(m.x, m.y - 18, m.x, m.y - 5, '#FFD23F', 2);
+      line(m.x, m.y + 5, m.x, m.y + 18, '#FFD23F', 2);
+    }
+    if(state.drag && state.pointer) loupe(state.pointer);
+  }
+  function loupe(p){
+    var R = 48, z = 4;
+    var src = state.frozen && snap.width ? snap : video;
+    var srcW = src === video ? video.videoWidth : snap.width;
+    var s = state.w / srcW, sw = (R * 2 / z) / s;
+    var lx = (p.x < R*2 + 24 && p.y < R*2 + 24) ? state.w - R - 10 : R + 10, ly = R + 10;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(lx, ly, R, 0, Math.PI*2); ctx.clip();
+    ctx.fillStyle = '#000'; ctx.fillRect(lx - R, ly - R, R*2, R*2);
+    ctx.drawImage(src, p.x/s - sw/2, p.y/s - sw/2, sw, sw, lx - R, ly - R, R*2, R*2);
+    ctx.restore();
+    ring(lx, ly, R, '#FFFFFF', 2);
+    line(lx - R + 8, ly, lx + R - 8, ly, 'rgba(255,255,255,.8)', 1);
+    line(lx, ly - R + 8, lx, ly + R - 8, 'rgba(255,255,255,.8)', 1);
+  }
+
+  /* ---------- Detección del punto rojo ---------- */
+  function detect(){
+    var DW = det.width, DH = det.height;
+    dctx.drawImage(video, 0, 0, DW, DH);
+    var data = dctx.getImageData(0, 0, DW, DH).data;
+    var k = DW / state.w, c = state.circle;
+    var cx = c.x * k, cy = c.y * k, rr = c.r * k * 1.5;
+    var x0 = Math.max(0, Math.floor(cx - rr)), x1 = Math.min(DW - 1, Math.ceil(cx + rr));
+    var y0 = Math.max(0, Math.floor(cy - rr)), y1 = Math.min(DH - 1, Math.ceil(cy + rr));
+    var thr = 90 - Number($('#sens').value) * 0.7;
+    var maxS = 0, x, y, i, s;
+    for(y = y0; y <= y1; y++){
+      for(x = x0; x <= x1; x++){
+        if((x - cx)*(x - cx) + (y - cy)*(y - cy) > rr*rr) continue;
+        i = (y * DW + x) * 4;
+        if(data[i] < 110) continue;
+        s = data[i] - (data[i+1] + data[i+2]) / 2;
+        if(s > maxS) maxS = s;
+      }
+    }
+    if(maxS < thr) return null;
+    var cut = maxS * 0.6, sx = 0, sy = 0, sw = 0;
+    for(y = y0; y <= y1; y++){
+      for(x = x0; x <= x1; x++){
+        if((x - cx)*(x - cx) + (y - cy)*(y - cy) > rr*rr) continue;
+        i = (y * DW + x) * 4;
+        if(data[i] < 110) continue;
+        s = data[i] - (data[i+1] + data[i+2]) / 2;
+        if(s >= cut){ sx += x * s; sy += y * s; sw += s; }
+      }
+    }
+    if(!sw) return null;
+    return { x: (sx / sw) / k, y: (sy / sw) / k };
+  }
+
+  /* ---------- Bucle ---------- */
+  function loop(ts){
+    if(!state.running) return;
+    if(!state.frozen && video.readyState >= 2){
+      drawBase();
+      var p = detect();
+      if(p){
+        state.missed = 0;
+        if(state.mark){ state.mark.x += (p.x - state.mark.x) * 0.35; state.mark.y += (p.y - state.mark.y) * 0.35; }
+        else state.mark = { x: p.x, y: p.y };
+      } else if(++state.missed > 12){
+        state.mark = null;
+      }
+      drawOverlay();
+    }
+    if(ts - lastUpd > 100){ lastUpd = ts; update(); }
+    requestAnimationFrame(loop);
+  }
+  function redraw(){ if(state.frozen){ drawBase(); drawOverlay(); } }
+
+  /* ---------- Interacción ---------- */
+  function pos(e){
+    var r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (state.w / r.width), y: (e.clientY - r.top) * (state.h / r.height) };
+  }
+  canvas.addEventListener('pointerdown', function(e){
+    if(!state.running || !state.adjust) return;
+    canvas.setPointerCapture(e.pointerId);
+    var p = pos(e), c = state.circle;
+    state.pointer = p;
+    var dh = Math.hypot(p.x - (c.x + c.r), p.y - c.y), dc = Math.hypot(p.x - c.x, p.y - c.y);
+    if(dh < 28) state.drag = 'resize';
+    else if(dc < c.r){ state.drag = 'move'; state.off = { x: c.x - p.x, y: c.y - p.y }; }
+    else { state.drag = 'move'; state.off = { x: 0, y: 0 }; c.x = p.x; c.y = p.y; }
+    redraw();
+  });
+  canvas.addEventListener('pointermove', function(e){
+    if(!state.drag) return;
+    var p = pos(e), c = state.circle;
+    state.pointer = p;
+    if(state.drag === 'move'){ c.x = p.x + state.off.x; c.y = p.y + state.off.y; }
+    else { c.r = Math.max(12, Math.hypot(p.x - c.x, p.y - c.y)); }
+    redraw();
+  });
+  function endDrag(){ state.drag = null; state.pointer = null; redraw(); }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  function setAdjust(on){
+    state.adjust = on;
+    $('#lock').textContent = on ? 'Fijar círculo' : 'Ajustar círculo';
+    $('#hint').textContent = on
+      ? 'Arrastra el círculo hasta que coincida con el borde del orificio. Estira el punto verde para cambiar su tamaño. Cuando esté bien, pulsa «Fijar círculo».'
+      : 'Círculo fijado. El punto amarillo sigue al punto rojo del láser. Si no lo detecta, sube la sensibilidad o reduce la luz de la zona.';
+    redraw();
+  }
+  $('#lock').addEventListener('click', function(){ setAdjust(!state.adjust); });
+  $('#freeze').addEventListener('click', function(){
+    if(!state.running) return;
+    if(!state.frozen){
+      snap.width = canvas.width; snap.height = canvas.height;
+      snap.getContext('2d').drawImage(canvas, 0, 0);
+      // la captura incluye el dibujo superpuesto: volvemos a tomar la imagen limpia
+      var sc = snap.getContext('2d');
+      sc.setTransform(1, 0, 0, 1, 0, 0);
+      sc.drawImage(video, 0, 0, snap.width, snap.height);
+      state.frozen = true;
+      $('#freeze').textContent = 'Reanudar imagen';
+      redraw();
+    } else {
+      state.frozen = false;
+      $('#freeze').textContent = 'Pausar imagen';
+    }
+  });
+  $('#diam').addEventListener('input', redraw);
+  $('#tol').addEventListener('input', redraw);
+
+  /* ---------- Resultado ---------- */
+  function compute(){
+    if(!state.running || !state.mark || !state.circle) return null;
+    var c = state.circle, mmPerPx = (diameter()/2) / c.r;
+    var dx = (state.mark.x - c.x) * mmPerPx, dy = (c.y - state.mark.y) * mmPerPx;
+    var dist = Math.hypot(dx, dy);
+    return { dx: dx, dy: dy, dist: dist, ok: dist <= tolerance() };
+  }
+  function dialSvg(res){
+    var k = 100 / (diameter()/2);
+    var tolR = Math.max(3, Math.min(100, tolerance() * k)), dot = '';
+    if(res){
+      var px = res.dx * k, py = -res.dy * k, m = Math.hypot(px, py), lim = 112;
+      if(m > lim){ px *= lim / m; py *= lim / m; }
+      dot = '<circle cx="' + (120 + px).toFixed(1) + '" cy="' + (120 + py).toFixed(1) + '" r="8" fill="' + (res.ok ? 'var(--ok)' : 'var(--beam)') + '" stroke="var(--surface)" stroke-width="2.5"/>';
+    }
+    return '<svg class="dial" viewBox="0 0 240 240" role="img" aria-label="Posición del haz respecto al centro de la boquilla">' +
+      '<circle cx="120" cy="120" r="100" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/>' +
+      '<path d="M120 20V220M20 120H220" stroke="var(--line)" stroke-width="1.5"/>' +
+      '<circle cx="120" cy="120" r="' + tolR.toFixed(1) + '" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.5" stroke-dasharray="4 4"/>' +
+      dot + '</svg>';
+  }
+  function axisText(v, pos, neg){
+    if(Math.abs(v) < 0.005) return null;
+    return fmt(Math.abs(v)) + ' mm ' + (v > 0 ? pos : neg);
+  }
+  function update(){
+    var res = compute();
+    $('#dial').innerHTML = dialSvg(res);
+    $('#save').disabled = !res;
+    var out = $('#readout');
+    if(!res){
+      out.innerHTML = '<p class="empty" style="margin-top:0">' +
+        (state.running ? 'No se ve el punto rojo. Activa el puntero piloto o sube la sensibilidad.' : 'Activa la cámara para ver el desvío en vivo.') + '</p>';
+      prevOk = false;
+      return;
+    }
+    if(res.ok && !prevOk){ try{ if(navigator.vibrate) navigator.vibrate(60); }catch(e){} }
+    prevOk = res.ok;
+    var h = axisText(res.dx, 'a la derecha', 'a la izquierda');
+    var v = axisText(res.dy, 'arriba', 'abajo');
+    var fix = [];
+    if(h) fix.push(res.dx > 0 ? 'hacia la izquierda' : 'hacia la derecha');
+    if(v) fix.push(res.dy > 0 ? 'hacia abajo' : 'hacia arriba');
+    out.innerHTML =
+      '<div class="big">' + fmt(res.dist) + '<small>mm</small></div>' +
+      '<span class="chip ' + (res.ok ? 'ok' : 'off') + '">' + (res.ok ? 'Centrado, dentro de tolerancia' : 'Fuera de tolerancia') + '</span>' +
+      '<p class="stat">Horizontal: ' + (h || 'sin desvío') + '</p>' +
+      '<p class="stat">Vertical: ' + (v || 'sin desvío') + '</p>' +
+      (res.ok ? '' : '<p class="stat" style="margin-top:8px">Para corregir, mueve el haz ' + fix.join(' y ') + ' (según se ve en pantalla).</p>');
+  }
+
+  /* ---------- Intentos ---------- */
+  $('#save').addEventListener('click', function(){
+    var res = compute(); if(!res) return;
+    attempts.push(res); renderAttempts();
+  });
+  function renderAttempts(){
+    var ul = $('#attempts'); ul.innerHTML = '';
+    attempts.forEach(function(a, idx){
+      var li = document.createElement('li'), trend = '';
+      if(idx > 0){
+        var d = a.dist - attempts[idx-1].dist;
+        trend = Math.abs(d) < 0.005 ? ', igual que antes' : (d < 0 ? ', mejora' : ', empeora');
+      }
+      var l = document.createElement('span');
+      l.textContent = 'Intento ' + (idx + 1) + (a.ok ? ', dentro de tolerancia' : '') + trend;
+      var r = document.createElement('span');
+      r.className = 'val'; r.textContent = fmt(a.dist) + ' mm';
+      li.appendChild(l); li.appendChild(r); ul.appendChild(li);
+    });
+  }
+
+  window.addEventListener('pagehide', function(){
+    if(stream) stream.getTracks().forEach(function(t){ t.stop(); });
+  });
+  update();
+})();
+</script>
+</body>
+</html>
